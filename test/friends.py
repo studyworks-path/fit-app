@@ -11,7 +11,7 @@ def ok(n,c,x=''):
     if not c: bad.append(n)
 SEED="""()=>{const k='first-responder-fit-v1',s=JSON.parse(localStorage[k]),b=Date.now();s.custom=[{id:'c-1',name:'SECRET lift',cat:'Legs',mus:'',m:'wr',custom:true}];
  s.workouts=[{id:'w9',name:'SECRET name',comment:'SECRET note',start:b-36e5,end:b,items:[{exId:'c-1',rest:60,sets:[{type:'n',w:50,r:5,done:true}]},{exId:s.routines[0].items[0].exId,rest:60,sets:[{type:'n',w:80,r:5,done:true}]}]}];
- s.runs=[{id:'r0',type:'run',name:'Old',start:b-9e8,end:b-8.9e8,mov:2000000,dist:5300,thumb:null,best:{'1k':360,'5k':1900}},{id:'r1',type:'run',name:'SECRET run',comment:'SECRET',start:b-9e6,end:b-8e6,mov:1860000,dist:5200,thumb:null,best:{'1k':330,'5k':1780}}];localStorage[k]=JSON.stringify(s)}"""
+ s.runs=[{id:'r0',type:'run',name:'Old',start:b-9e8,end:b-8.9e8,mov:2000000,dist:5300,thumb:[[-36.85,174.76],[-36.84,174.77]],best:{'1k':360,'5k':1900}},{id:'r1',type:'run',name:'SECRET run',comment:'SECRET',start:b-9e6,end:b-8e6,mov:1860000,dist:5200,thumb:[[-36.85,174.76],[-36.84,174.77]],best:{'1k':330,'5k':1780}}];localStorage[k]=JSON.stringify(s)}"""
 with sync_playwright() as p:
     b=p.chromium.launch(); c=b.new_context(viewport={'width':412,'height':915},locale='en-NZ',timezone_id='Pacific/Auckland',has_touch=True,is_mobile=True); c.set_default_timeout(5000)
     c.route('**/*',lambda r: r.continue_() if '127.0.0.1' in r.request.url or r.request.url.startswith(('blob','data')) else r.abort())
