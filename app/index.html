@@ -924,7 +924,7 @@ function summary(w){const {out}=prsOf(w),r=S.routines.find(x=>x.id===w.routineId
  ${badgesRow(wBadges(w),'Badges earned')}
  ${heatCard(muscleScores(w),'Muscles worked')}
  ${out.length?`<div class="prs"><h2>${out.length} personal record${out.length>1?'s':''}</h2>${prList(out)}</div>`:'<p class="mute">No new records this time. Consistency counts.</p>'}
- <div class="menu"><button data-act="photo-cam" data-k="w" data-id="${w.id}">Take a photo and share</button><button data-act="photo-lib" data-k="w" data-id="${w.id}">Share with a photo from your phone</button><button data-act="share-w" data-id="${w.id}">Share image (no photo)</button>${r?`<button data-act="update-routine" data-id="${w.id}">Update “${esc(r.name)}” with today’s weights and reps</button>`:`<button data-act="save-routine" data-id="${w.id}">Save as a routine</button>`}</div>
+ <div class="menu"><button data-act="photo-cam" data-k="w" data-id="${w.id}">Take a photo and share</button><button data-act="photo-lib" data-k="w" data-id="${w.id}">Upload a photo and share</button><button data-act="share-w" data-id="${w.id}">Share image (no photo)</button>${r?`<button data-act="update-routine" data-id="${w.id}">Update “${esc(r.name)}” with today’s weights and reps</button>`:`<button data-act="save-routine" data-id="${w.id}">Save as a routine</button>`}</div>
  <button class="btn ink wide" data-act="sheet-close">Done</button>`)}
 const fromWorkout=w=>({id:uid(),name:w.name,items:w.items.map(it=>({exId:it.exId,rest:it.rest??S.settings.rest,sets:it.sets.map(s=>({type:s.type,w:s.w??null,r:s.r??null}))}))});
 
@@ -1061,7 +1061,8 @@ function workoutView(w){if(!w)return null;const {out,flags}=prsOf(w);
  ${heatCard(muscleScores(w),'Muscles worked')}
  ${w.items.map((it,n)=>{const ex=exById(it.exId),m=ex.m||'wr';return `<section class="card" style="${rbc(n)}"><button class="exname" data-act="exinfo" data-id="${esc(ex.id)}">${esc(ex.name)}</button>
  <table class="st"><thead><tr><th>Set</th><th>Performed</th><th>RPE</th><th>${m==='wr'?'e1RM':''}</th></tr></thead><tbody>${it.sets.map((s,j)=>`<tr><td><span class="tag t-${s.type}">${typeLab(it.sets,j)}</span></td><td>${flags.has(s)?'<b class="pr">PR</b>':''}${esc(setTxt(s,m))}</td><td>${s.rpe??''}</td><td>${m==='wr'&&s.type!=='w'?nf(U()==='lb'?e1(s)*KG2LB:e1(s)):''}</td></tr>`).join('')}</tbody></table></section>`}).join('')}
- <div class="row2"><button class="btn ink" data-act="photo-cam" data-k="w" data-id="${w.id}">Photo and share</button><button class="btn line" data-act="share-w" data-id="${w.id}">Share image</button></div>
+ <div class="row2"><button class="btn ink" data-act="photo-cam" data-k="w" data-id="${w.id}">Take a photo</button><button class="btn ink" data-act="photo-lib" data-k="w" data-id="${w.id}">Upload a photo</button></div>
+ <button class="btn line wide" data-act="share-w" data-id="${w.id}">Share image (no photo)</button>
  <div class="row2"><button class="btn line" data-act="repeat" data-id="${w.id}">Repeat workout</button><button class="btn line" data-act="save-routine" data-id="${w.id}">Save as routine</button></div>
  <button class="btn ghost wide danger" data-act="del-workout" data-id="${w.id}">Delete workout</button>`}
 
@@ -1284,7 +1285,7 @@ function runView(r){if(!r)return null;const prs=runPRs(r),cad=r.steps&&r.mov>600
  <section class="card"><h2>Pace</h2><div class="fig"><svg data-chart role="img" aria-label="Pace over distance"></svg></div><p class="fine" style="margin:4px 0 0">Higher means faster.</p></section>
  ${r.best&&Object.keys(r.best).length?`<section class="card"><h2>Best efforts in this run</h2><table class="st"><tbody>${effList().filter(e=>r.best[e[0]]!=null).map(([k,l,D])=>`<tr><td>${l}</td><td>${fDur(r.best[k]*1000)}</td><td>${fPace(r.best[k],D)} /${DL()}</td></tr>`).join('')}</tbody></table></section>`:''}
  ${commentBox('r',r)}
- <button class="btn ink wide" data-act="photo-cam" data-k="r" data-id="${r.id}">Take a photo and share</button>
+ <div class="row2"><button class="btn ink" data-act="photo-cam" data-k="r" data-id="${r.id}">Take a photo</button><button class="btn ink" data-act="photo-lib" data-k="r" data-id="${r.id}">Upload a photo</button></div>
  <div class="row2"><button class="btn line" data-act="run-share" data-id="${r.id}">Share image</button><button class="btn line" data-act="run-gpx" data-id="${r.id}">Export GPX</button></div>
  <button class="btn ghost wide danger" data-act="run-del" data-id="${r.id}">Delete this ${r.type==='walk'?'walk':'run'}</button>`}
 async function mountRun(id){const r=S.runs.find(x=>x.id===id),el=$('#runMap');if(!r||!el)return;const tr=await IDB.get(id);if($('#runMap')!==el)return;
@@ -1930,7 +1931,7 @@ function openComposer(){const d=photoData();if(!d||!photoImg){toast('Nothing to 
  ${d.route||d.sc?`<label class="pc-tog"><input type="checkbox" id="pcMap"${photoOpt.map?' checked':''}> Show ${d.route?'route':'muscle map'}</label>`:''}</div>
  ${(()=>{const o=(photoFor.kind==='w'?S.workouts:S.runs).find(x=>x.id===photoFor.id);return o?commentBox(photoFor.kind,o):''})()}
  <div class="row2"><button class="btn ink" data-act="share-go">Share</button><button class="btn line" data-act="share-save">Save image</button></div>
- <div class="row2" style="margin-top:0"><button class="btn ghost" data-act="photo-cam">Take another</button><button class="btn ghost" data-act="photo-lib">Choose from photos</button></div>
+ <div class="row2" style="margin-top:0"><button class="btn ghost" data-act="photo-cam">Take another</button><button class="btn ghost" data-act="photo-lib">Upload another</button></div>
  <p class="fine">Your photo stays on this phone. First Responder Fit doesn’t keep a copy.</p>`);redrawPhoto()}
 
 /* ---------- events ---------- */

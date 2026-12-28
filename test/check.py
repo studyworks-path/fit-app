@@ -38,7 +38,12 @@ with sync_playwright() as p:
     act('rec-finish'); act('rec-save'); pg.wait_for_timeout(500); r=state()['runs'][-1]
     ok('run saved',abs(r['dist']-1080)<15 and r['steps'] is None,r); ok('best 1 km from fix times',r['best'].get('1k') and 325<r['best']['1k']<340,r['best']); ok('GPS stopped',log('removeWatcher')!=[])
     # share and save
-    pg.evaluate("Date.now=__real"); pg.wait_for_timeout(200); act('run-share'); pg.wait_for_timeout(900)
+    pg.evaluate("Date.now=__real"); pg.wait_for_timeout(200); pg.screenshot(path='/tmp/run.png',full_page=True)
+    with pg.expect_file_chooser() as fc: act('photo-lib')
+    ok('upload opens the photo library, not the camera',fc.value.element.get_attribute('id')=='photoLib' and fc.value.element.get_attribute('capture') is None)
+    fc.value.set_files('app/icon-512.png'); pg.wait_for_timeout(1200)
+    ok('uploaded photo gets the run stats',pg.evaluate("document.querySelector('#pcImg')&&document.querySelector('#pcImg').naturalWidth")==1080)
+    pg.evaluate("__back()"); pg.wait_for_timeout(200); act('run-share'); pg.wait_for_timeout(900)
     act('share-go'); pg.wait_for_timeout(500); ok('share sheet gets the picture',log('share') and log('share')[-1][1][0]['files'][0].endswith('.png'),log('share'))
     act('share-save'); pg.wait_for_timeout(500); w=log('writeFile')[-1][1][0]; ok('picture saved to Documents',w['directory']=='DOCUMENTS' and len(w['data'])>1000)
     pg.evaluate("__back()"); pg.wait_for_timeout(100); ok('back closes sheet',not pg.locator('#sheet').is_visible()); pg.evaluate("__back()"); pg.wait_for_timeout(100); pg.evaluate("__back()"); pg.wait_for_timeout(100)
