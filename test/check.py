@@ -79,6 +79,18 @@ with sync_playwright() as p:
     bk={'v':1,'settings':{},'workouts':[],'runs':[],'steps':{'2026-12-01':9000},'routines':[]}
     pg.locator('#importFile').set_input_files({'name':'first-responder-fit-backup.json','mimeType':'application/octet-stream','buffer':json.dumps(bk).encode()}); pg.wait_for_timeout(200); act('ok'); pg.wait_for_timeout(300)
     ok('web backup imports',state()['steps'].get('2026-12-01')==9000)
+    # steps counted by the phone
+    pg.locator('[data-tab="steps"]:visible').first.click(); day=pg.evaluate("(d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`)(new Date())")
+    steps=lambda: state()['steps'].get(day,0)
+    def read(d): pg.evaluate("d=>{document.activeElement&&document.activeElement.blur();window.__days=d;document.dispatchEvent(new Event('visibilitychange'))}",d); pg.wait_for_timeout(200)
+    def typed(v): pg.locator('#stepToday').fill(str(v)); pg.locator('[data-form="steps"] button').click(); pg.wait_for_timeout(150)
+    typed(3000); pg.evaluate("window.__denySteps=true"); act('steps-auto'); pg.wait_for_timeout(200); ok('refused steps offers settings',pg.get_by_text('Physical activity is off').is_visible()); pg.evaluate("__back();window.__denySteps=false")
+    act('steps-auto'); pg.wait_for_timeout(300); ok('steps already logged are kept',steps()==3000,steps())
+    read({day:500}); ok('phone steps are added',steps()==3500 and '3,500' in pg.locator('.ring-c').inner_text(),steps()); read({day:500}); ok('same reading is not added twice',steps()==3500,steps())
+    typed(4000); read({day:600}); ok('a corrected total keeps counting',steps()==4100,steps())
+    read({day:600,'2026-12-02':7000}); ok('missed days are filled in',state()['steps'].get('2026-12-02')==7000)
+    ok('live counter hidden when automatic',pg.get_by_text('Live step counter').count()==0); pg.screenshot(path='/tmp/steps.png')
+    act('steps-auto-off'); pg.wait_for_timeout(150); ok('turning off stops the phone count',len(log('stepsStop'))>=1 and steps()==4100); pg.screenshot(path='/tmp/steps2.png')
     # refused location
     pg.evaluate("__deny=true"); pg.locator('.tabs button:has-text("Run")').first.click(); act('rec-start')
     if pg.locator('[data-act="loc-ok"]:visible').count(): act('loc-ok')

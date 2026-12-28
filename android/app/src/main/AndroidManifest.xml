@@ -45,6 +45,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Daily steps. Asked for only when a student turns on automatic counting. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <!-- Location and notification permissions come from the GPS plugin. ACCESS_BACKGROUND_LOCATION is left out on
          purpose: recording starts from a tap and shows a notification, so the app doesn't need it. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />

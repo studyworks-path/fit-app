@@ -10,6 +10,7 @@ import { KeepAwake } from '@capacitor-community/keep-awake';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
 
 const BG = registerPlugin('BackgroundGeolocation');
+const PhoneSteps = registerPlugin('PhoneSteps');
 const STUDY_HOST = 'studyworks-path.github.io';
 const BUNDLED = ['spell', 'drugbag', 'CAD', 'ecg-squiggles', 'flashcards', 'periopbag'];
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -226,7 +227,8 @@ if (Capacitor.isNativePlatform()) {
       } catch (e) {}
       return url;
     },
-    openSettings: () => BG.openSettings()
+    openSettings: () => BG.openSettings(),
+    steps: { start: () => PhoneSteps.start(), stop: () => PhoneSteps.stop(), days: () => PhoneSteps.days().then(r => r.days || {}) }
   };
   install(window);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchStudy); else watchStudy();

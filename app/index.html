@@ -1325,6 +1325,24 @@ async function shareRun(r){const tr=await IDB.get(r.id),pts=thin(tr&&tr.pts&&tr.
  openSheet(`<div class="sh-h"><h2>Share your ${r.type==='walk'?'walk':'run'}</h2><button class="btn ghost sm" data-act="sheet-close">Close</button></div><img class="share-img" src="${url}" alt="Summary image of ${esc(r.name)}"><div class="row2"><button class="btn ink" data-act="share-go">Share</button><button class="btn line" data-act="share-save">Save image</button></div><p class="fine">If those don’t work here, press and hold the image to save it.</p>`)}
 function runMenu(r){ctx={rid:r.id};openSheet(`<h2>Edit activity</h2><label class="lab">Name<input id="rnName" class="field" maxlength="60" value="${esc(r.name)}"></label><div class="seg" role="group" aria-label="Type">${[['run','Run'],['walk','Walk']].map(([t,l])=>`<button data-act="rn-type" data-t="${t}" aria-pressed="${r.type===t}">${l}</button>`).join('')}</div><div class="row2"><button class="btn line" data-act="sheet-close">Cancel</button><button class="btn ink" data-act="rn-save">Save</button></div>`)}
 
+/* Steps counted by the phone. S.stepAuto holds the phone's own count for each day, and S.stepOff what to add to it:
+   steps logged before counting was turned on, or the difference when a student corrects the total. */
+let stepsAt=0,stepsBusy=false,stepsErr='';
+async function stepsOn(){try{await FitNative.steps.start()}catch(e){
+  if(e&&e.code==='DENIED')openSheet(`<h2>Physical activity is off</h2><p class="mute">To count steps, allow <b>Physical activity</b> for First Responder Fit in your phone’s settings, under Permissions. Then turn on step counting again.</p><div class="row2"><button class="btn line" data-act="sheet-close">Close</button><button class="btn ink" data-act="loc-set">Open settings</button></div>`);
+  else toast('This phone can’t count steps in the background. Try updating Google Play services.');return}
+ if(stepLive){stepLive=null;if(!S.rec)stopMotion()}stepAdd=0;const k=dkey(Date.now());S.stepAuto={};S.stepOff={[k]:S.steps[k]||0};S.settings.autoSteps=true;save();toast('Step counting is on');await stepsRead();render()}
+function stepsOff(){S.settings.autoSteps=false;save();FitNative.steps.stop().catch(()=>{});render()}
+async function stepsRead(){if(!NATIVE||!S.settings.autoSteps||stepsBusy)return;stepsBusy=true;let changed=false;const was=stepsErr,owner=S;
+ try{const d=await FitNative.steps.days();if(owner!==S||!S.settings.autoSteps)return;stepsErr='';stepsAt=Date.now();S.stepAuto=S.stepAuto||{};S.stepOff=S.stepOff||{};
+  for(const k in d){const n=Math.max(S.stepAuto[k]||0,d[k]);if(S.stepOff[k]==null)S.stepOff[k]=S.steps[k]||0;const t=Math.max(0,n+S.stepOff[k]);if(n!==S.stepAuto[k]||(t>0&&t!==S.steps[k])){S.stepAuto[k]=n;if(t>0)S.steps[k]=t;changed=true}}
+  if(changed)save()}catch(e){stepsErr=e&&e.code==='DENIED'?'off':'err'}finally{stepsBusy=false}
+ const a=document.activeElement;if((changed||was!==stepsErr)&&view.tab==='steps'&&!view.stack.length&&!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))render()}
+/* a typed total stands, and the phone keeps adding to it */
+function stepsTyped(k){if(S.settings.autoSteps){S.stepOff=S.stepOff||{};S.stepOff[k]=(S.steps[k]||0)-((S.stepAuto||{})[k]||0)}}
+const autoStepsCard=()=>S.settings.autoSteps?`<section class="card"><h2>Counted by your phone</h2><p class="mute">${stepsErr==='off'?'Physical activity permission is off, so steps aren’t being counted. Turn counting off and on again to fix it.':stepsErr?'Couldn’t read your steps just now. It will try again.':'Steps count in the background, even when the app is closed. Keep your phone on you, and open the app at least once every 10 days so no days are missed.'}</p><div class="btns"><button class="btn line" data-act="steps-auto-off">Turn off</button></div></section>`
+ :`<section class="card"><h2>Count steps automatically</h2><p class="mute">Your phone can count your steps in the background, even when the app is closed. It starts from when you turn it on, and your steps stay on this phone.</p><div class="btns"><button class="btn ink" data-act="steps-auto">Turn on</button></div></section>`;
+
 /* Steps tab */
 function tabSteps(){const g=S.settings.stepGoal,today=S.steps[dkey(Date.now())]||0,p=Math.min(1,today/g),R=84,C=2*Math.PI*R;
  const days=[];for(let i=stepRange-1;i>=0;i--){const d=midnight(Date.now());d.setDate(d.getDate()-i);days.push({s:d.getTime(),v:S.steps[dkey(d)]||0})}
@@ -1333,9 +1351,10 @@ function tabSteps(){const g=S.settings.stepGoal,today=S.steps[dkey(Date.now())]|
  <section class="card stats"><div class="ring"><svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8384f"/><stop offset=".33" stop-color="#f5c400"/><stop offset=".66" stop-color="#2d7fe0"/><stop offset="1" stop-color="#d9479a"/></linearGradient></defs><circle cx="100" cy="100" r="${R}" class="ring-b"/>${p>0?`<circle cx="100" cy="100" r="${R}" class="ring-f" stroke-dasharray="${(C*p).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 100 100)"/>`:''}</svg>
  <div class="ring-c"><b>${nz(today)}</b><span>of ${nz(g)} today</span>${today>=g?'<span class="hit">Goal reached</span>':''}</div></div>
  <form class="step-in" data-form="steps"><input id="stepToday" class="field" inputmode="numeric" autocomplete="off" placeholder="Today’s steps" value="${today||''}" aria-label="Today’s steps"><button class="btn ink" type="submit">Save</button></form>
- <p class="fine">Copy today’s total from your phone’s Health or Fitness app and update it as often as you like.</p></section>
- <section class="card"><h2>Live step counter</h2><div class="live-steps"><b id="liveSteps">${stepLive&&mot?nz(mot.n-stepLive.base):'0'}</b><span class="mute">${stepLive?'Counting. Keep this screen open and the phone in your hand or pocket.':'Counts while this screen is open, using the phone’s motion sensor.'}</span></div>
- <div class="btns">${stepLive?'<button class="btn red" data-act="steps-stop">Stop</button>':'<button class="btn ink" data-act="steps-start">Start counting</button>'}${stepAdd?`<button class="btn line" data-act="steps-add">Add ${nz(stepAdd)} to today</button>`:''}</div></section>
+ <p class="fine">${NATIVE&&S.settings.autoSteps?'Your phone fills this in. If it’s wrong, type the right total and it will keep counting from there.':'Copy today’s total from your phone’s Health or Fitness app and update it as often as you like.'}</p></section>
+ ${NATIVE?autoStepsCard():''}
+ ${NATIVE&&S.settings.autoSteps?'':`<section class="card"><h2>Live step counter</h2><div class="live-steps"><b id="liveSteps">${stepLive&&mot?nz(mot.n-stepLive.base):'0'}</b><span class="mute">${stepLive?'Counting. Keep this screen open and the phone in your hand or pocket.':'Counts while this screen is open, using the phone’s motion sensor.'}</span></div>
+ <div class="btns">${stepLive?'<button class="btn red" data-act="steps-stop">Stop</button>':'<button class="btn ink" data-act="steps-start">Start counting</button>'}${stepAdd?`<button class="btn line" data-act="steps-add">Add ${nz(stepAdd)} to today</button>`:''}</div></section>`}
  <section class="card"><div class="sec-h" style="margin:0 0 10px"><h2>${stepRange===7?'Last 7 days':'Last 30 days'}</h2><div class="seg" role="group" aria-label="Range">${[7,30].map(n=>`<button data-act="srange" data-n="${n}" aria-pressed="${stepRange===n}">${n} days</button>`).join('')}</div></div>
  <div class="statrow"><div><b>${stepStreak()}</b><span>day streak at goal</span></div><div><b>${nz(avg)}</b><span>average on logged days</span></div></div>
  <div class="sb-plot" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))">${days.map((x,i)=>{const d=new Date(x.s);return `<button class="sbar${x.v>=g?' hit':''}" style="${rbc(i)}" data-act="step-edit" data-d="${dkey(x.s)}" aria-label="${d.toLocaleDateString('en-NZ',{weekday:'long',day:'numeric',month:'short'})}: ${nz(x.v)} steps. Edit"><i style="height:${(x.v/max*100).toFixed(1)}%"></i></button>`}).join('')}<div class="sb-goal" style="bottom:${(g/max*100).toFixed(1)}%"><span>Goal</span></div></div>
@@ -2055,7 +2074,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case'import':$('#importFile').click();break;
  case'sample-load':if(S.workouts.some(w=>w.sample)||S.runs.some(r=>r.sample)){toast('Sample data is already loaded');break}{const g=sampleWorkouts();S.workouts=S.workouts.concat(g).sort((x,y)=>x.start-y.start);for(let i=0;i<7;i++){const d=midnight(Date.now());d.setDate(d.getDate()-42+i*7);d.setHours(7);S.body.push({id:uid(),date:d.getTime(),v:i%3===0?{bw:82.4-i*.3,waist:88-i*.25}:{bw:82.4-i*.3+(i%2?.2:0)},sample:true})}S.body.sort((a,b)=>a.date-b.date);save();toast('Loading sample data…');sampleRuns().then(n=>{render();toast(`Loaded ${g.length} sample workouts, ${n} runs and 30 days of steps`)})}break;
  case'sample-clear':S.workouts=S.workouts.filter(w=>!w.sample);S.body=S.body.filter(x=>!x.sample);S.runs.filter(r=>r.sample).forEach(r=>IDB.del(r.id));S.runs=S.runs.filter(r=>!r.sample);(S.sampleSteps||[]).forEach(k=>delete S.steps[k]);delete S.sampleSteps;save();render();toast('Sample data removed');break;
- case'reset-all':confirmBox('Erase all workouts, runs, steps, routines, custom exercises and settings on this device? Export a backup first if you might want them.','Erase everything',()=>{closeStudy();geoStop();hideRec();IDB.clear();S=fresh();save();view={tab:'workout',stack:[]};render();toast('Everything erased')});break;
+ case'reset-all':confirmBox('Erase all workouts, runs, steps, routines, custom exercises and settings on this device? Export a backup first if you might want them.','Erase everything',()=>{closeStudy();geoStop();hideRec();IDB.clear();if(NATIVE&&S.settings.autoSteps)FitNative.steps.stop().catch(()=>{});S=fresh();save();view={tab:'workout',stack:[]};render();toast('Everything erased')});break;
  case'rtype':runType=b.dataset.t;render();break;
  case'rec-start':recStart();break;
  case'loc-ok':S.settings.locOk=true;save();closeSheet();recStart();break;
@@ -2077,16 +2096,18 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case'rchart':runChart=b.dataset.k;render();break;
  case'hist-f':histF=b.dataset.k;render();break;
  case'dunit':S.settings.dist=b.dataset.u;save();render();break;
+ case'steps-auto':stepsOn();break;
+ case'steps-auto-off':stepsOff();break;
  case'steps-start':startMotion().then(ok=>{if(!ok){toast('The motion sensor isn’t available here. Try it on your phone from the installed app.');return}stepLive={base:mot.n};stepAdd=0;render();setTimeout(()=>{if(stepLive&&mot&&!mot.got){toast('No motion data is coming through on this device');}},3000)});break;
  case'steps-stop':if(stepLive&&mot)stepAdd=mot.n-stepLive.base;stepLive=null;if(!S.rec)stopMotion();render();break;
  case'steps-add':{const k=dkey(Date.now());S.steps[k]=(S.steps[k]||0)+stepAdd;stepAdd=0;save();render();toast('Added to today');break}
  case'srange':stepRange=+b.dataset.n;render();break;
  case'step-edit':stepEdit(b.dataset.d);break;
- case'step-save':{const k=$('#seDay').value||ctx.sk,n=parseInt(String($('#seN').value).replace(/[^0-9]/g,''),10);if(!k)break;if(n>0)S.steps[k]=Math.min(n,200000);else delete S.steps[k];save();closeSheet();render();break}
+ case'step-save':{const k=$('#seDay').value||ctx.sk,n=parseInt(String($('#seN').value).replace(/[^0-9]/g,''),10);if(!k)break;if(n>0)S.steps[k]=Math.min(n,200000);else delete S.steps[k];stepsTyped(k);save();closeSheet();render();break}
  case'steps-goal':openSheet(`<h2>Daily step goal</h2><label class="lab">Steps per day<input id="goalSheet" class="field" inputmode="numeric" value="${S.settings.stepGoal}"></label><div class="row2"><button class="btn line" data-act="sheet-close">Cancel</button><button class="btn ink" data-act="goal-save">Save</button></div>`);break;
  case'goal-save':{const n=parseInt(String($('#goalSheet').value).replace(/[^0-9]/g,''),10);if(n>=500){S.settings.stepGoal=Math.min(n,100000);save()}closeSheet();render();break}
  }});
-document.addEventListener('submit',e=>{const f=e.target;if(f.dataset.form==='steps'){e.preventDefault();const n=parseInt(String($('#stepToday').value).replace(/[^0-9]/g,''),10),k=dkey(Date.now());if(n>0)S.steps[k]=Math.min(n,200000);else delete S.steps[k];save();render();toast(n>0?'Steps saved':'Cleared today')}});
+document.addEventListener('submit',e=>{const f=e.target;if(f.dataset.form==='steps'){e.preventDefault();const n=parseInt(String($('#stepToday').value).replace(/[^0-9]/g,''),10),k=dkey(Date.now());if(n>0)S.steps[k]=Math.min(n,200000);else delete S.steps[k];stepsTyped(k);document.activeElement&&document.activeElement.blur();save();render();toast(n>0?'Steps saved':'Cleared today')}});
 document.addEventListener('input',e=>{const t=e.target;
  if(t.dataset&&t.dataset.cmt){const o=(t.dataset.cmt==='w'?S.workouts:S.runs).find(x=>x.id===t.dataset.id);if(o){o.comment=t.value.slice(0,200);save();clearTimeout(window._cmtT);window._cmtT=setTimeout(()=>{if(document.querySelector('.pc-prev'))redrawPhoto()},350)}return}
 
@@ -2112,11 +2133,12 @@ document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='gpxFile'&&t.files.length){const fs=[...t.files];t.value='';importGPX(fs);return}
  if(t.id==='importFile'&&t.files[0]){const f=t.files[0];t.value='';f.text().then(txt=>{let d;try{d=JSON.parse(txt)}catch(err){toast('That file isn’t a First Responder Fit backup');return}
   if(!d||typeof d!=='object'||!Array.isArray(d.workouts)){toast('That file isn’t a First Responder Fit backup');return}
-  confirmBox(`Replace what’s on this device with the backup (${d.workouts.length} workouts, ${(d.runs||[]).length} runs and walks)?`,'Replace with backup',async()=>{closeStudy();const tr=d.tracks||{};delete d.tracks;await IDB.clear();for(const k in tr)await IDB.put(k,tr[k]);S=normalise(d);save();view={tab:'workout',stack:[]};render();toast('Backup imported')},false)}).catch(()=>toast('Could not read that file'))}});
+  confirmBox(`Replace what’s on this device with the backup (${d.workouts.length} workouts, ${(d.runs||[]).length} runs and walks)?`,'Replace with backup',async()=>{closeStudy();const tr=d.tracks||{};delete d.tracks;await IDB.clear();for(const k in tr)await IDB.put(k,tr[k]);S=normalise(d);S.settings.autoSteps=false;delete S.stepAuto;delete S.stepOff;if(NATIVE)FitNative.steps.stop().catch(()=>{});save();view={tab:'workout',stack:[]};render();toast('Backup imported')},false)}).catch(()=>toast('Could not read that file'))}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(vidPopOpen)vidClose();else if(!$('#sheet').hidden)closeSheet();else if(studyOpen)closeStudy()}
  if(e.key==='Enter'&&e.target.matches('.set input,.rset input'))e.target.blur()});
 document.addEventListener('focusin',e=>{if(e.target.matches('.set input'))setTimeout(()=>{try{e.target.select()}catch(err){}},0)});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){tick();if(S.active||S.rec||stepLive)wake();if(S.rec&&recMap&&S.rec.pts.length){const l=S.rec.pts[S.rec.pts.length-1];recMap.setView([l[0],l[1]])}}else{if(S.rec){if(!S.rec.paused)S.rec.noCad=true;save()}if(studyOpen&&!vidOn){addStudyTime();studyT0=Date.now()}if(vidOn)save()}});
+setInterval(()=>{if(!document.hidden&&view.tab==='steps')stepsRead()},30000);setTimeout(stepsRead,1200);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){stepsRead();tick();if(S.active||S.rec||stepLive)wake();if(S.rec&&recMap&&S.rec.pts.length){const l=S.rec.pts[S.rec.pts.length-1];recMap.setView([l[0],l[1]])}}else{if(S.rec){if(!S.rec.paused)S.rec.noCad=true;save()}if(studyOpen&&!vidOn){addStudyTime();studyT0=Date.now()}if(vidOn)save()}});
 window.addEventListener('pagehide',()=>{if(S.rec)save()});
 window.addEventListener('storage',e=>{if(e.key===KEY&&e.newValue&&!S.rec){try{S=normalise(JSON.parse(e.newValue));PRC=null;render()}catch(err){}}});
 setInterval(tick,250);

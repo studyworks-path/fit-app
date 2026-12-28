@@ -1,6 +1,6 @@
 {
   "name": "first-responder-fit-app",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "First Responder Fit for Google Play",
   "scripts": {
     "build": "node scripts/build-web.mjs",
