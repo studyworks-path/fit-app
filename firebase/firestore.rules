@@ -1,0 +1,110 @@
+rules_version = '2';
+
+// First Responder Fit: friends and cheers.
+// Paste this whole file into Firebase console > Firestore Database > Rules, then Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function banned() { return exists(/databases/$(database)/documents/bans/$(me())); }
+    function ok() { return signedIn() && !banned(); }
+    function admin() { return signedIn() && request.auth.token.email == 'studyworks@gmail.com' && request.auth.token.email_verified == true; }
+    function pair(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
+    function friends(uid) { return exists(/databases/$(database)/documents/friendships/$(pair(me(), uid))); }
+    function person(uid) { return get(/databases/$(database)/documents/users/$(uid)).data; }
+    function nickOk(n) { return n is string && n.size() >= 2 && n.size() <= 20 && n.matches("^[\\p{L}\\p{N}][\\p{L}\\p{N} .'-]*$"); }
+    function fresh() { return request.time - duration.value(90, 'd'); }
+
+    match /users/{uid} {
+      allow get: if (signedIn() && me() == uid) || admin() || (ok() && friends(uid));
+      allow create: if ok() && me() == uid
+        && request.resource.data.keys().hasOnly(['nick', 'code', 'at']) && request.resource.data.keys().hasAll(['nick', 'code', 'at'])
+        && nickOk(request.resource.data.nick) && request.resource.data.code.matches('^[A-Z2-9]{8}$')
+        && request.resource.data.at == request.time
+        && getAfter(/databases/$(database)/documents/codes/$(request.resource.data.code)).data.uid == uid;
+      allow update: if ok() && me() == uid && nickOk(request.resource.data.nick)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nick'])
+        && getAfter(/databases/$(database)/documents/codes/$(resource.data.code)).data.nick == request.resource.data.nick;
+      allow delete: if (signedIn() && me() == uid) || admin();
+
+      // Summaries a student chose to share. Friends stop seeing them after 90 days.
+      match /posts/{pid} {
+        allow read: if (signedIn() && me() == uid) || admin() || (ok() && resource.data.at > fresh() && friends(uid));
+        allow create: if ok() && me() == uid
+          && request.resource.data.keys().hasOnly(['k', 'when', 'mins', 'dist', 'sets', 'prs', 'badges', 'lifts', 'at'])
+          && request.resource.data.keys().hasAll(['k', 'when', 'mins', 'at'])
+          && request.resource.data.k in ['w', 'run', 'walk'] && request.resource.data.at == request.time
+          && request.resource.data.when is number && request.resource.data.mins is number && request.resource.data.mins >= 0 && request.resource.data.mins < 6000
+          && request.resource.data.get('dist', 0) is number && request.resource.data.get('sets', 0) is number && request.resource.data.get('prs', 0) is number
+          && request.resource.data.get('badges', []) is list && request.resource.data.get('badges', []).size() <= 3 && request.resource.data.get('badges', []).join('').size() <= 180
+          && request.resource.data.get('lifts', []) is list && request.resource.data.get('lifts', []).size() <= 6 && request.resource.data.get('lifts', []).join('').size() <= 420;
+        allow delete: if (signedIn() && me() == uid) || admin();
+      }
+
+      // One cheer per friend for each shared workout or run, from the preset list.
+      match /cheers/{cid} {
+        allow read: if signedIn() && (me() == uid || resource.data.from == me() || admin());
+        allow create, update: if ok() && me() != uid && friends(uid)
+          && request.resource.data.keys().hasOnly(['from', 'nick', 'pid', 'k', 'at']) && request.resource.data.keys().hasAll(['from', 'nick', 'pid', 'k', 'at'])
+          && request.resource.data.from == me() && cid == request.resource.data.pid + '_' + me()
+          && request.resource.data.k is int && request.resource.data.k >= 0 && request.resource.data.k < 12
+          && request.resource.data.nick == person(me()).nick && request.resource.data.at == request.time
+          && exists(/databases/$(database)/documents/users/$(uid)/posts/$(request.resource.data.pid));
+        allow delete: if signedIn() && (me() == uid || resource.data.from == me() || admin());
+      }
+
+      match /blocks/{other} {
+        allow read, delete: if signedIn() && (me() == uid || admin());
+        allow create, update: if ok() && me() == uid && request.resource.data.keys().hasOnly(['nick', 'at'])
+          && request.resource.data.nick is string && request.resource.data.nick.size() <= 20;
+      }
+    }
+
+    // Looked up one at a time by someone who has been given the code. Never listed.
+    match /codes/{code} {
+      allow get: if ok();
+      allow create: if ok() && request.resource.data.keys().hasOnly(['uid', 'nick']) && request.resource.data.uid == me()
+        && getAfter(/databases/$(database)/documents/users/$(me())).data.code == code
+        && getAfter(/databases/$(database)/documents/users/$(me())).data.nick == request.resource.data.nick;
+      allow update: if ok() && resource.data.uid == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nick'])
+        && getAfter(/databases/$(database)/documents/users/$(me())).data.nick == request.resource.data.nick;
+      allow delete: if signedIn() && (resource.data.uid == me() || admin());
+    }
+
+    // id = <from>_<to>. Needs the other person's code.
+    match /requests/{id} {
+      allow get: if signedIn() && me() in id.split('_');
+      allow list: if signedIn() && (resource.data.to == me() || resource.data.from == me() || admin());
+      allow create: if ok() && request.resource.data.keys().hasOnly(['from', 'to', 'nick', 'code', 'at'])
+        && request.resource.data.from == me() && request.resource.data.to != me() && id == me() + '_' + request.resource.data.to
+        && request.resource.data.nick == person(me()).nick && request.resource.data.at == request.time
+        && get(/databases/$(database)/documents/codes/$(request.resource.data.code)).data.uid == request.resource.data.to
+        && !friends(request.resource.data.to);
+      allow delete: if signedIn() && (me() in id.split('_') || admin());
+    }
+
+    // id = both ids in order. Only the person who was asked can make it, and only while the request is there.
+    match /friendships/{id} {
+      allow get: if signedIn() && me() in id.split('_');
+      allow list: if signedIn() && (me() in resource.data.m || admin());
+      allow create: if ok() && request.resource.data.keys().hasOnly(['m', 'at']) && request.resource.data.m is list && request.resource.data.m.size() == 2
+        && me() in request.resource.data.m && request.resource.data.m[0] < request.resource.data.m[1]
+        && id == request.resource.data.m[0] + '_' + request.resource.data.m[1] && request.resource.data.at == request.time
+        && exists(/databases/$(database)/documents/requests/$((request.resource.data.m[0] == me() ? request.resource.data.m[1] : request.resource.data.m[0]) + '_' + me()));
+      allow delete: if signedIn() && (me() in id.split('_') || admin());
+    }
+
+    match /reports/{id} {
+      allow read, delete: if admin();
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['by', 'about', 'nick', 'why', 'at'])
+        && request.resource.data.by == me() && id == me() + '_' + request.resource.data.about && request.resource.data.about.size() <= 128
+        && request.resource.data.nick is string && request.resource.data.nick.size() <= 20
+        && request.resource.data.why in ['name', 'shared', 'cheers', 'other'] && request.resource.data.at == request.time;
+    }
+
+    match /bans/{uid} {
+      allow get: if signedIn() && (me() == uid || admin());
+      allow list, write: if admin();
+    }
+  }
+}
