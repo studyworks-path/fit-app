@@ -1,0 +1,52 @@
+name: Build the Android app
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', 'store/**', '**.md']
+  workflow_dispatch:   # adds a "Run workflow" button, e.g. after a study app is updated
+permissions:
+  contents: write
+concurrency: { group: build, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      HAS_KEY: ${{ secrets.UPLOAD_KEY_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the latest study apps
+        run: |
+          for a in spell drugbag CAD ecg-squiggles flashcards periopbag; do
+            git clone --quiet --depth 1 "https://github.com/studyworks-path/$a.git" "study/$a"
+          done
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      - name: Build the test app
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        working-directory: android
+      - name: Build the Google Play file
+        if: ${{ env.HAS_KEY == 'true' }}
+        env:
+          KEY: ${{ secrets.UPLOAD_KEY_BASE64 }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+          UPLOAD_KEY_FILE: ${{ runner.temp }}/upload.jks
+        run: |
+          echo "$KEY" | base64 -d > "$UPLOAD_KEY_FILE"
+          ./gradlew bundleRelease --no-daemon
+          rm -f "$UPLOAD_KEY_FILE"
+        working-directory: android
+      - name: Put the files on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/FirstResponderFit-test-${VERSION_CODE}.apk"
+          if ls android/app/build/outputs/bundle/release/*.aab 2>/dev/null; then cp android/app/build/outputs/bundle/release/*.aab "out/FirstResponderFit-play-${VERSION_CODE}.aab"; fi
+          gh release create "build-${VERSION_CODE}" out/* --prerelease --target "$GITHUB_SHA" --title "Build ${VERSION_CODE}" --notes "The .apk is for testing on your own phone. The .aab, once signing is set up, is the file to upload to Google Play."

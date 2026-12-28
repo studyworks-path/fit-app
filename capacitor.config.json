@@ -1,0 +1,20 @@
+{
+  "appId": "io.github.studyworkspath.responderfit",
+  "appName": "First Responder Fit",
+  "webDir": "www",
+  "appendUserAgent": "FirstResponderFit/1.0 (+https://github.com/studyworks-path/fit-app)",
+  "backgroundColor": "#f5f4fa",
+  "android": {
+    "useLegacyBridge": true
+  },
+  "server": {
+    "androidScheme": "https",
+    "hostname": "localhost"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}
