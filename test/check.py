@@ -10,7 +10,7 @@ def ok(n,c,x=''):
     print(('PASS ' if c else 'FAIL ')+n,x if not c else ''); 
     if not c: bad.append(n)
 with sync_playwright() as p:
-    b=p.chromium.launch(); c=b.new_context(viewport={'width':412,'height':915},locale='en-NZ',timezone_id='Pacific/Auckland',has_touch=True,is_mobile=True)
+    b=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required']); c=b.new_context(viewport={'width':412,'height':915},locale='en-NZ',timezone_id='Pacific/Auckland',has_touch=True,is_mobile=True)
     c.route('**/*',lambda r: r.continue_() if '127.0.0.1' in r.request.url or r.request.url.startswith(('blob','data')) else (outside.append(r.request.url),r.abort()))
     outside=[]; errs=[]; c.set_default_timeout(6000); pg=c.new_page(); pg.on('pageerror',lambda e: errs.append(str(e)))
     U='http://127.0.0.1:8123/index.html'; pg.goto(U); pg.wait_for_timeout(900)
@@ -56,6 +56,20 @@ with sync_playwright() as p:
         try: g=f.evaluate("()=>({u:location.pathname,fonts:[...document.styleSheets].some(s=>(s.href||'').includes('/fonts/')),txt:document.body.innerText.trim().length,speech:window.speechSynthesis===parent.speechSynthesis,img:[...document.images].filter(i=>i.complete&&!i.naturalWidth&&i.src.startsWith(location.origin)).length,sw:navigator.serviceWorker?1:0})")
         except Exception as e: g=str(e)
         ok('study app '+name,isinstance(g,dict) and g['txt']>40 and g['speech'] and g['fonts'] and not g['img'],g)
+    # music: only the study app on screen may play
+    PLAY="()=>{const d=window.__m=window.__m||[...document.querySelectorAll('audio')];return d.some(a=>!a.paused)}"
+    def playing(): return [x.url.split('/')[3] for x in pg.frames if x!=pg.main_frame and '127.0.0.1' in x.url and x.evaluate(PLAY)]
+    heard=set(); worst=0
+    for rnd in range(2):
+        for k in range(n):
+            pg.locator(f'[data-act="study"][data-k="{k}"]:visible').first.click(); pg.wait_for_timeout(300)
+            v=pg.locator('#studyFrames iframe:visible').element_handle().content_frame(); v.evaluate("()=>{document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));document.body.click()}"); pg.wait_for_timeout(700)
+            now=playing(); worst=max(worst,len(now)); heard|=set(now)
+            if [x for x in now if x!=v.url.split('/')[3]]: bad.append('music from a hidden app '+str(now))
+    ok('music plays from one study app at a time',worst==1,(worst,heard)); print('     music heard from:',sorted(heard))
+    pg.locator('[data-act="study"][data-k="1"]:visible').first.click(); pg.wait_for_timeout(700); ok('music comes back on return',playing()==['spell'],playing())
+    pg.evaluate("__back()"); pg.wait_for_timeout(400); ok('music stops when study is closed',playing()==[],playing())
+    act('vid-open'); pg.wait_for_timeout(300); ok('quiet on the Watch tab',playing()==[],playing())
     f=[x for x in pg.frames if '/spell/' in x.url][0]; f.evaluate("localStorage.setItem('station.pathology.v1',JSON.stringify({e:42}))"); pg.evaluate("__back()"); pg.reload(); pg.wait_for_timeout(800)
     ok('study credits read',pg.get_by_text('Pathology').count()>0 and pg.evaluate("stationTest=JSON.parse(localStorage.getItem('first-responder-fit-v1')).studyLog") and '42' in json.dumps(state()['studyLog']))
     # backup out and in

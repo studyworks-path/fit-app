@@ -157,6 +157,46 @@ function takeDownload(a) {
   return true;
 }
 
+/* ---------- only the study app on screen makes a sound ----------
+   Study apps stay loaded when a student switches or closes the panel, so they keep their place. While one is out of
+   sight it is told the page is hidden (each app already stops its music for that), and anything still playing is paused. */
+const frames = new Set();
+function hushable(win) {
+  const el = win.frameElement, doc = win.document, media = new Set(), ctxs = new Set();
+  const outOfSight = () => !el.isConnected || !!el.closest('[hidden]');
+  let quiet = outOfSight();
+  const real = Object.getOwnPropertyDescriptor(win.Document.prototype, 'hidden').get;
+  Object.defineProperty(doc, 'hidden', { configurable: true, get: () => quiet || real.call(doc) });
+  Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => (doc.hidden ? 'hidden' : 'visible') });
+  const play = win.HTMLMediaElement.prototype.play;
+  win.HTMLMediaElement.prototype.play = function () {
+    media.add(this);
+    return quiet ? win.Promise.reject(new win.DOMException('This study app is not on screen', 'NotAllowedError')) : play.call(this);
+  };
+  for (const k of ['AudioContext', 'webkitAudioContext']) {
+    const C = win[k];
+    if (C) win[k] = class extends C { constructor(...a) { super(...a); ctxs.add(this); } resume() { return quiet ? win.Promise.resolve() : super.resume(); } };
+  }
+  const f = { check() {
+    if (!el.isConnected) { frames.delete(f); return; }
+    const now = outOfSight();
+    if (now === quiet) return;
+    quiet = now;
+    doc.dispatchEvent(new win.Event('visibilitychange'));
+    if (quiet) { media.forEach(m => m.pause()); ctxs.forEach(c => c.suspend().catch(() => {})); hushSpeech(win); }
+    else ctxs.forEach(c => c.resume().catch(() => {}));
+  } };
+  frames.add(f);
+}
+function hushSpeech(win) {
+  for (let i = queue.length - 1; i >= 0; i--) if (queue[i]._win === win) { queue[i]._off = true; queue.splice(i, 1); }
+  if (speakingNow && speakingNow._win === win) { speakingNow._off = true; speakingNow = null; TextToSpeech.stop().catch(() => {}).then(pump); }
+}
+function watchStudy() {
+  const study = document.querySelector('#study');
+  if (study) new MutationObserver(() => [...frames].forEach(f => f.check())).observe(study, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+}
+
 /* ---------- put it all in place, for the app and for each study app inside it ---------- */
 function install(win) {
   const def = (o, k, v) => { try { Object.defineProperty(o, k, { configurable: true, get: () => v }); } catch (e) {} };
@@ -166,7 +206,8 @@ function install(win) {
   def(nav, 'share', share);
   def(nav, 'canShare', d => !d || !d.files || d.files.length > 0);
   def(win, 'speechSynthesis', speech);
-  def(win, 'SpeechSynthesisUtterance', Utterance);
+  def(win, 'SpeechSynthesisUtterance', class extends Utterance { constructor(t) { super(t); this._win = win; } });
+  if (win !== window) hushable(win);
   /* Files ship inside the app, so an offline copy from a service worker would only go stale. */
   if (win.ServiceWorkerContainer) win.ServiceWorkerContainer.prototype.register = () => Promise.reject(new Error('Not used in the app'));
   const click = win.HTMLAnchorElement.prototype.click;
@@ -188,6 +229,7 @@ if (Capacitor.isNativePlatform()) {
     openSettings: () => BG.openSettings()
   };
   install(window);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchStudy); else watchStudy();
   const loadVoices = () => TextToSpeech.getSupportedVoices().then(r => { voices = r.voices || []; try { speech.onvoiceschanged && speech.onvoiceschanged(); } catch (e) {} }).catch(() => {});
   loadVoices(); setTimeout(() => { if (!voices.length) loadVoices(); }, 2500);
   App.addListener('backButton', () => { if (!(window.FitBack && window.FitBack())) App.minimizeApp(); });
