@@ -7,6 +7,7 @@ The Google Play version of [First Responder Fit](https://github.com/studyworks-p
 | `app/` | The app itself. `index.html` is the file to edit |
 | `src/` | The bridge to phone features: GPS while locked, spoken updates, sharing, saving |
 | `android/` | The Android project |
+| `firebase/` | Database rules for friends and cheers, and their tests |
 | `docs/` | Privacy policy, terms and account deletion pages (GitHub Pages) |
 | `store/` | Play Store icon, banner and screenshots |
 | `test/` | Automatic checks |

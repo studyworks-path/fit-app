@@ -17,6 +17,7 @@
 <script src="leaflet.js"></script>
 <link href="fonts/fonts.css" rel="stylesheet">
 <script src="native.js"></script>
+<script src="firebase-config.js"></script>
 <style>
 /*
 VOICE: friendly, quick and clear — the same family as Name That Pathology, Drugbag, CAD and the ECG app
@@ -433,6 +434,10 @@ body::before{position:absolute;inset:0 0 auto 0;height:360px;-webkit-mask-image:
 .exfold .fshow{color:var(--haem);font-weight:700;font-size:14px}
 .top{background:color-mix(in srgb,var(--paper) 94%,transparent)}
 .home-sum .statrow div+div b{font-size:28px;line-height:1.1;padding-top:4px}
+.fr-i{position:relative}.fr-dot{position:absolute;top:8px;right:8px;width:10px;height:10px;border-radius:50%;background:#d42a3c;box-shadow:0 0 0 2px var(--paper)}
+.fr-l{margin:8px 0;padding-left:20px}.fr-l li{margin:8px 0}.fr-code{font:700 30px/1.2 "IBM Plex Mono",monospace;letter-spacing:2px;margin:6px 0 10px}.fr-p{border-top:1px solid var(--line);padding:12px 0}.fr-p p{margin:2px 0}.fr-p .btn{display:flex;margin-top:10px}
+.fr-b{display:inline-block;border:1.5px solid var(--line);border-radius:999px;padding:2px 10px;margin:6px 6px 0 0;font-size:14px;font-weight:600}.fr-c{display:flex;gap:10px;align-items:flex-start;margin:12px 0}.fr-c input{width:22px;height:22px;flex:none;accent-color:var(--haem)}.fr-e{color:var(--bad);font-weight:600;min-height:1.4em}
+.fr-g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.fr-g .btn{white-space:normal;padding:8px 10px}
 </style>
 </head>
 <body>
@@ -466,6 +471,7 @@ body::before{position:absolute;inset:0 0 auto 0;height:360px;-webkit-mask-image:
 <input type="file" id="photoCam" accept="image/*" capture="user" hidden>
 <input type="file" id="photoLib" accept="image/*" hidden>
 <input type="file" id="gpxFile" accept="*/*" multiple hidden>
+<script src="friends.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -820,7 +826,7 @@ const canEmbed=()=>{try{return S.settings.embed&&window.top===window.self}catch(
 
 function render(){
  chartData=null;if(detailMap){try{detailMap.remove()}catch(e){}detailMap=null}const t=cur();let h=null;
- if(t){h=t.t==='routine'?routineView(S.routines.find(r=>r.id===t.id)):t.t==='wv'?workoutView(S.workouts.find(w=>w.id===t.id)):t.t==='run'?runView(S.runs.find(r=>r.id===t.id)):t.t==='prog'?progView(progById(t.id)):t.t==='progs'?progsView():t.t==='wedit'?editView():t.t==='test'?testView():t.t==='testlog'?testLogView():t.t==='body'?bodyView():exView(t.id);if(h==null){view.stack.pop();return render()}}
+ if(t){h=t.t==='routine'?routineView(S.routines.find(r=>r.id===t.id)):t.t==='wv'?workoutView(S.workouts.find(w=>w.id===t.id)):t.t==='run'?runView(S.runs.find(r=>r.id===t.id)):t.t==='prog'?progView(progById(t.id)):t.t==='progs'?progsView():t.t==='wedit'?editView():t.t==='test'?testView():t.t==='friends'?FitFriends.view():t.t==='testlog'?testLogView():t.t==='body'?bodyView():exView(t.id);if(h==null){view.stack.pop();return render()}}
  else h=({workout:tabWorkout,run:tabRun,steps:tabSteps,history:tabHistory,videos:tabVideos,exercises:tabExercises,settings:tabSettings})[view.tab]();
  $('#app').innerHTML=`<div class="wrap">${h}</div>${tabbar()}`;
  renderRest();mountChart();mountAnims();tick();(S.active||S.rec||stepLive)?wake():unwake();
@@ -829,7 +835,7 @@ function render(){
 function tabbar(){const T=[['workout','Workout',I.lift],['run','Run & walk',I.run],['steps','Body',I.steps],['videos','Watch',I.play],['history','History',I.hist]],cur=view.tab==='exercises'?'workout':view.tab;
  return `<div class="tabs"><nav aria-label="Sections">${T.map(([k,l,ic])=>`<button data-act="tab" data-tab="${k}"${cur===k?' aria-current="page"':''}>${ic}${l}${(k==='workout'&&S.active)||(k==='run'&&S.rec)?'<span class="dot" aria-label="in progress"></span>':''}</button>`).join('')}</nav></div>`}
 const liveStrip=()=>S.active?`<button class="live-strip" data-act="resume">Workout in progress <b id="liveClock"></b> <span>Resume</span></button>`:'';
-const hdr=(t,extra='')=>`${liveStrip()}<header class="top"><div class="grow"><p class="kick">First Responder Fit</p><h1>${t}</h1></div>${extra}<button class="btn ghost icon gear" data-act="tab" data-tab="settings" aria-label="Settings">${I.set}</button></header>`;
+const hdr=(t,extra='')=>`${liveStrip()}<header class="top"><div class="grow"><p class="kick">First Responder Fit</p><h1>${t}</h1></div>${extra}<span id="frIcon">${FitFriends.icon()}</span><button class="btn ghost icon gear" data-act="tab" data-tab="settings" aria-label="Settings">${I.set}</button></header>`;
 const backBtn=`<button class="btn ghost icon" data-act="back" aria-label="Back">${I.back}</button>`;
 
 /* ---------- Workout tab ---------- */
@@ -925,6 +931,7 @@ function summary(w){const {out}=prsOf(w),r=S.routines.find(x=>x.id===w.routineId
  ${heatCard(muscleScores(w),'Muscles worked')}
  ${out.length?`<div class="prs"><h2>${out.length} personal record${out.length>1?'s':''}</h2>${prList(out)}</div>`:'<p class="mute">No new records this time. Consistency counts.</p>'}
  <div class="menu"><button data-act="photo-cam" data-k="w" data-id="${w.id}">Take a photo and share</button><button data-act="photo-lib" data-k="w" data-id="${w.id}">Upload a photo and share</button><button data-act="share-w" data-id="${w.id}">Share image (no photo)</button>${r?`<button data-act="update-routine" data-id="${w.id}">Update “${esc(r.name)}” with today’s weights and reps</button>`:`<button data-act="save-routine" data-id="${w.id}">Save as a routine</button>`}</div>
+ ${FitFriends.button('w',w.id)}
  <button class="btn ink wide" data-act="sheet-close">Done</button>`)}
 const fromWorkout=w=>({id:uid(),name:w.name,items:w.items.map(it=>({exId:it.exId,rest:it.rest??S.settings.rest,sets:it.sets.map(s=>({type:s.type,w:s.w??null,r:s.r??null}))}))});
 
@@ -1063,6 +1070,7 @@ function workoutView(w){if(!w)return null;const {out,flags}=prsOf(w);
  <table class="st"><thead><tr><th>Set</th><th>Performed</th><th>RPE</th><th>${m==='wr'?'e1RM':''}</th></tr></thead><tbody>${it.sets.map((s,j)=>`<tr><td><span class="tag t-${s.type}">${typeLab(it.sets,j)}</span></td><td>${flags.has(s)?'<b class="pr">PR</b>':''}${esc(setTxt(s,m))}</td><td>${s.rpe??''}</td><td>${m==='wr'&&s.type!=='w'?nf(U()==='lb'?e1(s)*KG2LB:e1(s)):''}</td></tr>`).join('')}</tbody></table></section>`}).join('')}
  <div class="row2"><button class="btn ink" data-act="photo-cam" data-k="w" data-id="${w.id}">Take a photo</button><button class="btn ink" data-act="photo-lib" data-k="w" data-id="${w.id}">Upload a photo</button></div>
  <button class="btn line wide" data-act="share-w" data-id="${w.id}">Share image (no photo)</button>
+ ${FitFriends.button('w',w.id)}
  <div class="row2"><button class="btn line" data-act="repeat" data-id="${w.id}">Repeat workout</button><button class="btn line" data-act="save-routine" data-id="${w.id}">Save as routine</button></div>
  <button class="btn ghost wide danger" data-act="del-workout" data-id="${w.id}">Delete workout</button>`}
 
@@ -1286,6 +1294,7 @@ function runView(r){if(!r)return null;const prs=runPRs(r),cad=r.steps&&r.mov>600
  ${r.best&&Object.keys(r.best).length?`<section class="card"><h2>Best efforts in this run</h2><table class="st"><tbody>${effList().filter(e=>r.best[e[0]]!=null).map(([k,l,D])=>`<tr><td>${l}</td><td>${fDur(r.best[k]*1000)}</td><td>${fPace(r.best[k],D)} /${DL()}</td></tr>`).join('')}</tbody></table></section>`:''}
  ${commentBox('r',r)}
  <div class="row2"><button class="btn ink" data-act="photo-cam" data-k="r" data-id="${r.id}">Take a photo</button><button class="btn ink" data-act="photo-lib" data-k="r" data-id="${r.id}">Upload a photo</button></div>
+  ${FitFriends.button('r',r.id)}
  <div class="row2"><button class="btn line" data-act="run-share" data-id="${r.id}">Share image</button><button class="btn line" data-act="run-gpx" data-id="${r.id}">Export GPX</button></div>
  <button class="btn ghost wide danger" data-act="run-del" data-id="${r.id}">Delete this ${r.type==='walk'?'walk':'run'}</button>`}
 async function mountRun(id){const r=S.runs.find(x=>x.id===id),el=$('#runMap');if(!r||!el)return;const tr=await IDB.get(id);if($('#runMap')!==el)return;
@@ -1324,6 +1333,16 @@ async function shareRun(r){const tr=await IDB.get(r.id),pts=thin(tr&&tr.pts&&tr.
  const url=c.toDataURL('image/png');shareBlob=await new Promise(res=>c.toBlob(res,'image/png'));ctx={share:r};
  openSheet(`<div class="sh-h"><h2>Share your ${r.type==='walk'?'walk':'run'}</h2><button class="btn ghost sm" data-act="sheet-close">Close</button></div><img class="share-img" src="${url}" alt="Summary image of ${esc(r.name)}"><div class="row2"><button class="btn ink" data-act="share-go">Share</button><button class="btn line" data-act="share-save">Save image</button></div><p class="fine">If those don’t work here, press and hold the image to save it.</p>`)}
 function runMenu(r){ctx={rid:r.id};openSheet(`<h2>Edit activity</h2><label class="lab">Name<input id="rnName" class="field" maxlength="60" value="${esc(r.name)}"></label><div class="seg" role="group" aria-label="Type">${[['run','Run'],['walk','Walk']].map(([t,l])=>`<button data-act="rn-type" data-t="${t}" aria-pressed="${r.type===t}">${l}</button>`).join('')}</div><div class="row2"><button class="btn line" data-act="sheet-close">Cancel</button><button class="btn ink" data-act="rn-save">Save</button></div>`)}
+
+/* What Friends can use from the app. summary() is everything that could ever be shared: standard exercise names and
+   numbers only, never a workout's name, a comment, a route or an exercise the student named themselves. */
+function frSummary(k,id){
+ if(k==='w'){const w=S.workouts.find(x=>x.id===id),{out}=prsOf(w),std=i=>BASE.some(e=>e.id===i),B=wBadges(w),lifts=[];
+  for(const it of w.items){if(!std(it.exId))continue;const s=it.sets.filter(work).sort((a,b)=>(b.w||0)-(a.w||0)||(b.r||0)-(a.r||0))[0];if(s)lifts.push(exById(it.exId).name+' '+setTxt(s,metric(it.exId)))}
+  return{k:'w',when:w.start,mins:(w.end-w.start)/6e4,sets:nSets(w),dist:cardioTot(w).d||0,prs:out.length,lifts,pbs:[],badges:B.filter(b=>b.t!=='pb').map(b=>b.a)}}
+ const r=S.runs.find(x=>x.id===id),B=rBadges(r);return{k:r.type==='walk'?'walk':'run',when:r.start,mins:r.mov/6e4,dist:r.dist,prs:0,lifts:[],pbs:B.filter(b=>b.t==='pb').map(b=>b.a+' '+b.b),badges:B.filter(b=>b.t!=='pb').map(b=>b.a)}}
+window.FitApp={esc,toast,render:()=>render(),openSheet,closeSheet,confirm:confirmBox,copy:t=>navigator.clipboard.writeText(t).then(()=>toast('Copied')).catch(()=>toast('Couldn’t copy. Press and hold the code instead.')),summary:frSummary,privacy:PRIVACY,back:backBtn,dist:m=>fDist(m)+' '+DL(),
+ at:()=>cur()&&cur().t,open(){if(!(cur()&&cur().t==='friends'))push({t:'friends'});FitFriends.opened()},badge(){const e=$('#frIcon');if(e)e.innerHTML=FitFriends.icon()}};
 
 /* Steps counted by the phone. S.stepAuto holds the phone's own count for each day, and S.stepOff what to add to it:
    steps logged before counting was turned on, or the difference when a student corrects the total. */
@@ -1958,6 +1977,7 @@ document.addEventListener('pointerdown',unlockAudio,{passive:true});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const act=b.dataset.act,row=b.closest('.set'),rrow=b.closest('.rset');
  const i=row?+row.dataset.i:+b.dataset.i,j=row?+row.dataset.j:NaN,id=b.dataset.id;
  const rt=cur()&&cur().t==='routine'?S.routines.find(r=>r.id===cur().id):null,ri=rrow?+rrow.dataset.ri:+b.dataset.ri,rj=rrow?+rrow.dataset.rj:NaN;
+ if(act.startsWith('fr-')){FitFriends.act(act,b);return}
  switch(act){
  case'tab':view={tab:b.dataset.tab,stack:[]};render();window.scrollTo(0,0);break;
  case'back':pop();break;

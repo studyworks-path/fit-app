@@ -9,7 +9,7 @@ const APPS = ['spell', 'drugbag', 'CAD', 'ecg-squiggles', 'flashcards', 'periopb
 rmSync(OUT, { recursive: true, force: true });
 cpSync('app', OUT, { recursive: true });
 
-await build({ entryPoints: ['src/native.js', 'src/native-frame.js'], bundle: true, minify: true, format: 'iife', target: 'chrome90', outdir: OUT });
+await build({ entryPoints: ['src/native.js', 'src/native-frame.js', 'src/friends.js'], bundle: true, minify: true, format: 'iife', target: 'chrome90', outdir: OUT });
 
 /* Fonts ship inside the app, so nothing is requested from Google Fonts and it looks right offline. */
 mkdirSync(join(OUT, 'fonts'), { recursive: true });
