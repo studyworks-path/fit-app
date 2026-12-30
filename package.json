@@ -1,10 +1,10 @@
 {
   "name": "first-responder-fit-app",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "First Responder Fit for Google Play",
   "scripts": {
     "build": "node scripts/build-web.mjs",
-    "test": "node scripts/build-web.mjs && node test/build-test.mjs && python3 test/check.py && python3 test/friends.py"
+    "test": "node scripts/build-web.mjs && node test/build-test.mjs && python3 test/check.py && python3 test/friends.py && python3 test/phone.py"
   },
   "dependencies": {
     "@capacitor-community/background-geolocation": "^2.0.1",

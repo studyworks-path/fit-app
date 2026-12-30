@@ -3,7 +3,7 @@ const log = window.__log = window.__log || [];
 const rec = (n, r) => async (...a) => { log.push([n, a.map(x => typeof x === 'function' ? 'fn' : x)]); return typeof r === 'function' ? r(...a) : r; };
 let cb = null, calls = 0;
 export const Capacitor = { isNativePlatform: () => true };
-export const registerPlugin = name => name === 'PhoneSteps' ? {
+export const registerPlugin = name => name === 'SoundFocus' ? { hold: rec('hold'), release: rec('release') } : name === 'PhoneSteps' ? {
   start: async () => { log.push(['stepsStart']); if (window.__denySteps) throw Object.assign(new Error('refused'), { code: 'DENIED' }); window.__days = {}; },
   stop: rec('stepsStop'), days: async () => ({ days: { ...window.__days } })
 } : ({

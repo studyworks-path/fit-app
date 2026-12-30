@@ -8,9 +8,11 @@ import { Filesystem, Directory } from '@capacitor/filesystem';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { KeepAwake } from '@capacitor-community/keep-awake';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
+import { mixAudio } from './sound.js';
 
 const BG = registerPlugin('BackgroundGeolocation');
 const PhoneSteps = registerPlugin('PhoneSteps');
+const SoundFocus = registerPlugin('SoundFocus');
 const STUDY_HOST = 'studyworks-path.github.io';
 const BUNDLED = ['spell', 'drugbag', 'CAD', 'ecg-squiggles', 'flashcards', 'periopbag'];
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -70,6 +72,20 @@ const geolocation = {
   getCurrentPosition(ok, fail) { const id = watchPosition(p => { clearWatch(id); ok(p); }, e => { clearWatch(id); fail && fail(e); }); }
 };
 
+/* ---------- other apps' music ----------
+   While something is read aloud, other music is turned down and then comes back. If a student has chosen to pause other
+   music in an app's settings (audioSession "playback"), it pauses while that app is making sound, then carries on. */
+const wants = new Map();
+let focus = '', letGo = 0;
+function wantFocus(who, how) {
+  if (how) wants.set(who, how); else wants.delete(who);
+  const next = [...wants.values()].includes('pause') ? 'pause' : wants.size ? 'duck' : '';
+  clearTimeout(letGo);
+  if (next === focus) return;
+  if (next) { focus = next; SoundFocus.hold({ pause: next === 'pause' }).catch(() => {}); }
+  else letGo = setTimeout(() => { focus = ''; SoundFocus.release().catch(() => {}); }, 350);
+}
+
 /* ---------- speech ---------- */
 let voices = [];
 class Utterance {
@@ -81,7 +97,9 @@ class Utterance {
 const queue = [];
 let speakingNow = null;
 async function pump() {
-  if (speakingNow || !queue.length) return;
+  if (speakingNow) return;
+  if (!queue.length) { wantFocus('speech', ''); return; }
+  wantFocus('speech', 'duck');
   const u = speakingNow = queue.shift();
   u._fire('start');
   try {
@@ -103,6 +121,7 @@ const speech = {
     const all = [...queue]; queue.length = 0;
     if (speakingNow) { all.unshift(speakingNow); speakingNow = null; TextToSpeech.stop().catch(() => {}); }
     all.forEach(u => { u._off = true; u._fire('error', { error: 'canceled' }); });
+    if (!speakingNow && !queue.length) wantFocus('speech', '');
   },
   pause() {}, resume() {}, addEventListener() {}, removeEventListener() {}
 };
@@ -163,28 +182,24 @@ function takeDownload(a) {
    sight it is told the page is hidden (each app already stops its music for that), and anything still playing is paused. */
 const frames = new Set();
 function hushable(win) {
-  const el = win.frameElement, doc = win.document, media = new Set(), ctxs = new Set();
+  const el = win.frameElement, doc = win.document, ctxs = new Set();
   const outOfSight = () => !el.isConnected || !!el.closest('[hidden]');
   let quiet = outOfSight();
   const real = Object.getOwnPropertyDescriptor(win.Document.prototype, 'hidden').get;
   Object.defineProperty(doc, 'hidden', { configurable: true, get: () => quiet || real.call(doc) });
   Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => (doc.hidden ? 'hidden' : 'visible') });
-  const play = win.HTMLMediaElement.prototype.play;
-  win.HTMLMediaElement.prototype.play = function () {
-    media.add(this);
-    return quiet ? win.Promise.reject(new win.DOMException('This study app is not on screen', 'NotAllowedError')) : play.call(this);
-  };
   for (const k of ['AudioContext', 'webkitAudioContext']) {
     const C = win[k];
     if (C) win[k] = class extends C { constructor(...a) { super(...a); ctxs.add(this); } resume() { return quiet ? win.Promise.resolve() : super.resume(); } };
   }
+  const pauseAll = mixAudio(win, { quiet: () => quiet, changed: n => wantFocus(win, n && win.navigator.audioSession.type === 'playback' ? 'pause' : '') });
   const f = { check() {
-    if (!el.isConnected) { frames.delete(f); return; }
+    if (!el.isConnected) { frames.delete(f); wantFocus(win, ''); return; }
     const now = outOfSight();
     if (now === quiet) return;
     quiet = now;
     doc.dispatchEvent(new win.Event('visibilitychange'));
-    if (quiet) { media.forEach(m => m.pause()); ctxs.forEach(c => c.suspend().catch(() => {})); hushSpeech(win); }
+    if (quiet) { pauseAll(); ctxs.forEach(c => c.suspend().catch(() => {})); hushSpeech(win); }
     else ctxs.forEach(c => c.resume().catch(() => {}));
   } };
   frames.add(f);
@@ -204,6 +219,7 @@ function install(win) {
   const nav = win.navigator;
   def(nav, 'geolocation', geolocation);
   def(nav, 'wakeLock', wakeLock);
+  def(nav, 'audioSession', { type: 'ambient' });
   def(nav, 'share', share);
   def(nav, 'canShare', d => !d || !d.files || d.files.length > 0);
   def(win, 'speechSynthesis', speech);

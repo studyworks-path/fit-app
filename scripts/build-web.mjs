@@ -9,7 +9,7 @@ const APPS = ['spell', 'drugbag', 'CAD', 'ecg-squiggles', 'flashcards', 'periopb
 rmSync(OUT, { recursive: true, force: true });
 cpSync('app', OUT, { recursive: true });
 
-await build({ entryPoints: ['src/native.js', 'src/native-frame.js', 'src/friends.js'], bundle: true, minify: true, format: 'iife', target: 'chrome90', outdir: OUT });
+await build({ entryPoints: ['src/native.js', 'src/native-frame.js', 'src/friends.js', 'src/cad-music.js', 'src/spell-fit.js'], bundle: true, minify: true, format: 'iife', target: 'chrome90', outdir: OUT });
 
 /* Fonts ship inside the app, so nothing is requested from Google Fonts and it looks right offline. */
 mkdirSync(join(OUT, 'fonts'), { recursive: true });
@@ -30,6 +30,7 @@ for (const [pkg, file] of [
 writeFileSync(join(OUT, 'fonts', 'fonts.css'), css);
 
 const SKIP = /^(README.*|sw\.js|make\.js|download|index \(\d+\)\.html|\..*)$/i;
+const EXTRA = { CAD: '\n<script src="/cad-music.js"></script>', spell: '\n<script src="/spell-fit.js"></script>' };
 for (const a of APPS) {
   const from = join(STUDY, a);
   if (!existsSync(join(from, 'index.html'))) throw new Error(`Study app missing: ${from}/index.html`);
@@ -38,7 +39,7 @@ for (const a of APPS) {
     if (!['.html', '.js', '.css'].includes(extname(f))) continue;
     const p = join(OUT, a, f); let t = readFileSync(p, 'utf8'); const before = t;
     if (extname(f) === '.html') {
-      t = t.replace(/<head[^>]*>/i, m => m + '\n<script src="/native-frame.js"></script>');
+      t = t.replace(/<head[^>]*>/i, m => m + '\n<script src="/native-frame.js"></script>' + (f === 'index.html' ? EXTRA[a] || '' : ''));
       if (!t.includes('/native-frame.js')) throw new Error(`No <head> found in ${p}`);
       t = t.replace(/<link[^>]+rel=["']?preconnect["']?[^>]*fonts\.[^>]*>\s*/gi, '');
       t = t.replace(/<link[^>]+href=["']https:\/\/fonts\.googleapis\.com[^>]*>/gi, '');

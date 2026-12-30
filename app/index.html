@@ -434,6 +434,7 @@ body::before{position:absolute;inset:0 0 auto 0;height:360px;-webkit-mask-image:
 .exfold .fshow{color:var(--haem);font-weight:700;font-size:14px}
 .top{background:color-mix(in srgb,var(--paper) 94%,transparent)}
 .home-sum .statrow div+div b{font-size:28px;line-height:1.1;padding-top:4px}
+.ph-big{margin:0 0 12px;position:relative}.ph-big img{display:block;width:100%;max-height:60vh;object-fit:cover;border-radius:16px;background:var(--line);min-height:120px}.ph-big .btn{position:absolute;right:10px;bottom:10px}.ph-th{display:block;width:100%;height:150px;object-fit:cover;border-radius:10px;margin:0 0 10px;background:var(--line)}
 .fr-i{position:relative}.fr-dot{position:absolute;top:8px;right:8px;width:10px;height:10px;border-radius:50%;background:#d42a3c;box-shadow:0 0 0 2px var(--paper)}
 .fr-l{margin:8px 0;padding-left:20px}.fr-l li{margin:8px 0}.fr-code{font:700 30px/1.2 "IBM Plex Mono",monospace;letter-spacing:2px;margin:6px 0 10px}.fr-p{border-top:1px solid var(--line);padding:12px 0}.fr-p p{margin:2px 0}.fr-p .btn{display:flex;margin-top:10px}
 .fr-b{display:inline-block;border:1.5px solid var(--line);border-radius:999px;padding:2px 10px;margin:6px 6px 0 0;font-size:14px;font-weight:600}.fr-c{display:flex;gap:10px;align-items:flex-start;margin:12px 0}.fr-c input{width:22px;height:22px;flex:none;accent-color:var(--haem)}.fr-e{color:var(--bad);font-weight:600;min-height:1.4em}
@@ -829,7 +830,7 @@ function render(){
  if(t){h=t.t==='routine'?routineView(S.routines.find(r=>r.id===t.id)):t.t==='wv'?workoutView(S.workouts.find(w=>w.id===t.id)):t.t==='run'?runView(S.runs.find(r=>r.id===t.id)):t.t==='prog'?progView(progById(t.id)):t.t==='progs'?progsView():t.t==='wedit'?editView():t.t==='test'?testView():t.t==='friends'?FitFriends.view():t.t==='testlog'?testLogView():t.t==='body'?bodyView():exView(t.id);if(h==null){view.stack.pop();return render()}}
  else h=({workout:tabWorkout,run:tabRun,steps:tabSteps,history:tabHistory,videos:tabVideos,exercises:tabExercises,settings:tabSettings})[view.tab]();
  $('#app').innerHTML=`<div class="wrap">${h}</div>${tabbar()}`;
- renderRest();mountChart();mountAnims();tick();(S.active||S.rec||stepLive)?wake():unwake();
+ mountPhotos();renderRest();mountChart();mountAnims();tick();(S.active||S.rec||stepLive)?wake():unwake();
  if(t&&t.t==='run')mountRun(t.id);
 }
 function tabbar(){const T=[['workout','Workout',I.lift],['run','Run & walk',I.run],['steps','Body',I.steps],['videos','Watch',I.play],['history','History',I.hist]],cur=view.tab==='exercises'?'workout':view.tab;
@@ -1029,7 +1030,7 @@ function exportSheet(){openSheet(`<h2>Export your data</h2><p class="mute">A JSO
 function download(name,text,type){try{const u=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)}catch(e){toast('Downloads are blocked here — use Copy instead')}}
 function copyText(t){const show=()=>openSheet(`<h2>Copy your backup</h2><p class="mute">Select all and copy.</p><textarea class="field" readonly>${esc(t)}</textarea><button class="btn ink wide" data-act="sheet-close">Done</button>`);
  try{navigator.clipboard.writeText(t).then(()=>{closeSheet();toast('Backup copied')},show)}catch(e){show()}}
-async function backupJSON(){const tracks={};for(const r of S.runs){const t=await IDB.get(r.id);if(t)tracks[r.id]=t}return JSON.stringify({...S,tracks})}
+async function backupJSON(){const tracks={};for(const r of S.runs){const t=await IDB.get(r.id);if(t)tracks[r.id]=t}for(const o of [...S.workouts,...S.runs])if(o.photo){const p=await IDB.get('photo-'+o.id);if(p)tracks['photo-'+o.id]=p}return JSON.stringify({...S,tracks})}
 function runsCSV(){const q=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
  return [['Date','Name','Type','Distance ('+DL()+')','Moving time','Average pace (per '+DL()+')','Elevation gain (m)','Source'],...S.runs.map(r=>[new Date(r.start).toISOString(),r.name,r.type,fDist(r.dist),fDur(r.mov),fPace(r.mov/1000,r.dist),r.gain??'',r.src])].map(r=>r.map(q).join(',')).join('\n')}
 function toCSV(){const q=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
@@ -1057,12 +1058,12 @@ function tabHistory(){const items=[...(histF!=='runs'?S.workouts.map(o=>({k:'w',
  return `${hdr('History')}${none?'':weekHTML()+(S.workouts.length?`<section class="card"><h2>Workouts per week</h2>${barsHTML(weekBuckets(8,S.workouts,()=>1),v=>v,'Workouts per week, last 8 weeks',3)}</section>`:'')+calHTML()}${histDay?`<div class="day-f"><b>${day(new Date(histDay+'T12:00').getTime())}</b><button class="btn ghost sm" data-act="cal-clear">Show all</button></div>`:''}<div class="chips">${[['all','All'],['gym','Gym'],['runs','Runs and walks']].map(([k,l])=>`<button class="chip${histF===k?' on':''}" data-act="hist-f" data-k="${k}">${l}</button>`).join('')}</div>
  ${none?`<div class="card"><h2>Nothing here yet</h2><p class="mute">Finished workouts, runs and walks land here with their records.</p><button class="btn line" data-act="sample-load">Load 6 weeks of sample data</button><p class="fine">Sample workouts, runs and steps are tagged and can be removed in Settings.</p></div>`:items.length?h:`<p class="empty">${histDay?'Nothing logged that day.':'Nothing in this view yet.'}</p>`}`}
 function histCard(w,k){const {out}=prsOf(w);
- return `<button class="card hc" style="${rbc(k)}" data-act="open-workout" data-id="${w.id}"><span class="hc-t"><h3>${esc(w.name)}</h3>${w.sample?'<span class="tagx">Sample</span>':''}</span>
+ return `<button class="card hc" style="${rbc(k)}" data-act="open-workout" data-id="${w.id}">${photoTh(w)}<span class="hc-t"><h3>${esc(w.name)}</h3>${w.sample?'<span class="tagx">Sample</span>':''}</span>
  <span class="mute">${day(w.start)} · ${hms(w.end-w.start)} · ${statTxt(w)}${out.length?` · <b class="prt">${out.length} PR${out.length>1?'s':''}</b>`:''}</span>
  <span class="hc-l">${w.items.map(it=>`${it.sets.filter(work).length} × ${esc(exById(it.exId).name)}`).join(' · ')}</span>${w.comment?`<span class="hc-c">“${esc(w.comment)}”</span>`:''}${w.study?`<span class="hc-s">Between sets: ${esc(studyTxt(w.study))}</span>`:''}</button>`}
 function workoutView(w){if(!w)return null;const {out,flags}=prsOf(w);
  return `<header class="top">${backBtn}<h1>${esc(w.name)}</h1><button class="btn line sm" data-act="wedit" data-id="${w.id}">Edit</button></header><p class="meta">${longDate(w.start)}</p>
- ${bigN(w)}${studyLine(w.study)}${commentShow(w)}
+ ${photoBig('w',w)}${bigN(w)}${studyLine(w.study)}${commentShow(w)}
  ${badgesRow(wBadges(w))}
  ${out.length?`<div class="card prs"><h2>Personal records</h2>${prList(out)}</div>`:''}
  ${heatCard(muscleScores(w),'Muscles worked')}
@@ -1277,14 +1278,14 @@ function tabRun(){const all=S.runs,ty=runType==='walk'?'walk':'run',runs=all.fil
  ${all.length>8?'<button class="btn ghost wide" data-act="tab" data-tab="history">See all in History</button>':''}
  <p class="fine">Moving from Strava? In Strava on a computer, open an activity, then ⋯ → Export GPX, and import the files here. Several at once is fine.</p>`}
 function runCard(r,k){const prs=runPRs(r).length;
- return `<button class="card hc" style="${rbc(k)}" data-act="open-run" data-id="${r.id}"><span class="rc-g"><span class="rc-x"><span class="hc-t"><h3>${esc(r.name)}</h3>${r.sample?'<span class="tagx">Sample</span>':''}</span>
+ return `<button class="card hc" style="${rbc(k)}" data-act="open-run" data-id="${r.id}">${photoTh(r)}<span class="rc-g"><span class="rc-x"><span class="hc-t"><h3>${esc(r.name)}</h3>${r.sample?'<span class="tagx">Sample</span>':''}</span>
  <span class="mute">${day(r.start)} · ${r.type==='walk'?'Walk':'Run'}${prs?` · <b class="prt">${prs} PR${prs>1?'s':''}</b>`:''}</span>
  <span class="rstats"><b>${fDist(r.dist)}</b> ${DL()} · <b>${fDur(r.mov)}</b> · <b>${fPace(r.mov/1000,r.dist)}</b> /${DL()}</span></span>${routeSVG(r.thumb,'sm')}</span></button>`}
 function runView(r){if(!r)return null;const prs=runPRs(r),cad=r.steps&&r.mov>60000?Math.round(r.steps/(r.mov/60000)):null;
  const extra=[r.gain!=null?`<div><b>${r.gain} m</b><span>elevation gain</span></div>`:'',cad?`<div><b>${cad}</b><span>cadence (spm)</span></div>`:'',`<div><b>${fDur(r.end-r.start)}</b><span>elapsed time</span></div>`].join('');
  return `<header class="top">${backBtn}<h1>${esc(r.name)}</h1><button class="btn ghost icon" data-act="run-menu" data-id="${r.id}" aria-label="Edit name or type">${I.more}</button></header>
  <p class="meta">${longDate(r.start)} · ${r.type==='walk'?'Walk':'Run'}${r.src==='gpx'?' · imported':''}</p>
- <div class="map" id="runMap"></div>
+ ${photoBig('r',r)}<div class="map" id="runMap"></div>
  <div class="big-n"><div><b>${fDist(r.dist)}</b><span>${DL()}</span></div><div><b>${fDur(r.mov)}</b><span>moving time</span></div><div><b>${fPace(r.mov/1000,r.dist)}</b><span>avg pace /${DL()}</span></div></div>
  <div class="big-n">${extra}</div>
  ${badgesRow(rBadges(r))}
@@ -1924,7 +1925,15 @@ function drawBadges(g,B,x0,top,colW,R,cap,F,Bf){B.forEach((b,i)=>drawMedal(g,b,x
 const RBCOL=['#e8384f','#f28c28','#f5c400','#2fb35c','#2d7fe0','#7a4fd0','#d9479a'];
 let photoImg=null,photoURL=null,photoFor=null;const photoOpt={fmt:'post',style:'overlay',map:true};
 function photoPick(kind,id,cam){if(kind)photoFor={kind,id};const el=$(cam?'#photoCam':'#photoLib');if(!el)return;el.value='';el.click()}
-async function photoLoaded(file){if(!file||!photoFor)return;try{if(photoURL)URL.revokeObjectURL(photoURL);photoURL=URL.createObjectURL(file);const img=new Image();await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=photoURL});photoImg=img;openComposer()}catch(e){toast('Couldn’t open that photo. Try another one.')}}
+async function photoLoaded(file){if(!file||!photoFor)return;try{if(photoURL)URL.revokeObjectURL(photoURL);photoURL=URL.createObjectURL(file);const img=new Image();await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=photoURL});photoImg=img;await photoKeep(img);openComposer()}catch(e){toast('Couldn’t open that photo. Try another one.')}}
+/* The chosen photo is kept on this phone with its workout or run, at screen size, and shown in History. */
+const photoOf=(k,id)=>(k==='w'?S.workouts:S.runs).find(x=>x.id===id);
+async function photoKeep(img){const {kind,id}=photoFor,o=photoOf(kind,id);if(!o)return;const f=Math.min(1,1280/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*f);c.height=Math.round(img.naturalHeight*f);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+ await IDB.put('photo-'+id,c.toDataURL('image/jpeg',.84));o.photo=1;save();render()}
+function photoDrop(id){IDB.del('photo-'+id)}
+const photoBig=(k,o)=>o.photo?`<figure class="ph-big"><img data-photo="${o.id}" alt="Your photo"><button class="btn line sm" data-act="photo-del" data-k="${k}" data-id="${o.id}">Remove photo</button></figure>`:'';
+const photoTh=o=>o.photo?`<img class="ph-th" data-photo="${o.id}" alt="">`:'';
+function mountPhotos(){document.querySelectorAll('img[data-photo]').forEach(async i=>{const d=await IDB.get('photo-'+i.dataset.photo);if(d)i.src=d;else (i.closest('figure')||i).remove()})}
 function photoData(){if(!photoFor)return null;
  if(photoFor.kind==='w'){const w=S.workouts.find(x=>x.id===photoFor.id);if(!w)return null;const {out}=prsOf(w),v=vol(w),cd=cardioTot(w);
   return{comment:w.comment||'',study:w.study?studyTxt(w.study):'',vt:w.study&&w.study.vt?'Watched: '+w.study.vt:'',bd:pickBadges(wBadges(w)),title:w.name,date:w.start,stats:[[hms(w.end-w.start),'duration'],v>0?[volTxt(w),'volume']:cd.d?[fDist(cd.d)+' '+DL(),'distance']:[String(w.items.length),w.items.length===1?'exercise':'exercises'],[String(nSets(w)),'working sets']],pr:out.length,sc:muscleScores(w)}}
@@ -1987,6 +1996,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case'edit-routine':push({t:'routine',id});break;
  case'open-prog':push({t:'prog',id});break;
  case'open-progs':push({t:'progs'});break;
+ case'photo-del':confirmBox('Remove this photo? The workout or run stays.','Remove photo',()=>{const o=photoOf(b.dataset.k,id);if(o)delete o.photo;photoDrop(id);save();closeSheet();render()});break;
  case'photo-cam':photoPick(b.dataset.k,id,true);break;
  case'photo-lib':photoPick(b.dataset.k,id,false);break;
  case'pc-opt':photoOpt[b.dataset.k]=b.dataset.v;b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));{const pv=document.querySelector('.pc-prev');if(pv)pv.classList.toggle('story',photoOpt.fmt==='story')}redrawPhoto();break;
@@ -2063,7 +2073,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case'exinfo':closeSheet();push({t:'ex',id});break;
  case'open-workout':push({t:'wv',id});break;
  case'repeat':{const w=S.workouts.find(x=>x.id===id);if(w)startWorkout(fromWorkout(w));break}
- case'del-workout':confirmBox('Delete this workout from your history?','Delete workout',()=>{S.workouts=S.workouts.filter(x=>x.id!==id);save();pop()});break;
+ case'del-workout':confirmBox('Delete this workout from your history?','Delete workout',()=>{S.workouts=S.workouts.filter(x=>x.id!==id);photoDrop(id);save();pop()});break;
  case'save-routine':{const w=S.workouts.find(x=>x.id===id);if(w){const r=fromWorkout(w);S.routines.push(r);save();closeSheet();toast('Saved as a routine');render()}break}
  case'update-routine':{const w=S.workouts.find(x=>x.id===id),r=w&&S.routines.find(x=>x.id===w.routineId);if(r){r.items=fromWorkout(w).items;save();closeSheet();toast('Routine updated');render()}break}
  case'r-addex':openPicker({to:'routine',id:rt.id});break;
@@ -2107,7 +2117,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case'run-menu':{const r=S.runs.find(x=>x.id===id);if(r)runMenu(r);break}
  case'rn-type':document.querySelectorAll('[data-act="rn-type"]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));break;
  case'rn-save':{const r=S.runs.find(x=>x.id===ctx.rid);if(r){r.name=($('#rnName').value.trim()||r.name).slice(0,60);const tb=document.querySelector('[data-act="rn-type"][aria-pressed="true"]');if(tb&&tb.dataset.t!==r.type){r.type=tb.dataset.t;IDB.get(r.id).then(tr=>{if(tr&&tr.pts){const a=analyse(tr.pts);r.best=r.type==='run'?bestOf(a.cum,a.mt):{}}else if(r.type!=='run')r.best={};save();render()})}save();closeSheet();render()}break}
- case'run-del':{const r=S.runs.find(x=>x.id===id);if(r)confirmBox(`Delete “${r.name}”? This can’t be undone.`,'Delete',()=>{S.runs=S.runs.filter(x=>x.id!==id);IDB.del(id);save();pop()});break}
+ case'run-del':{const r=S.runs.find(x=>x.id===id);if(r)confirmBox(`Delete “${r.name}”? This can’t be undone.`,'Delete',()=>{S.runs=S.runs.filter(x=>x.id!==id);IDB.del(id);photoDrop(id);save();pop()});break}
  case'run-share':{const r=S.runs.find(x=>x.id===id);if(r)shareRun(r);break}
  case'share-go':{const r=ctx.share;if(!shareBlob||!r)break;try{const f=new File([shareBlob],'first-responder-fit.png',{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:r.name}).catch(()=>{});else toast('Sharing isn’t available here. Use Save image, or press and hold the image.')}catch(e){toast('Sharing isn’t available here')}break}
  case'share-save':if(shareBlob)download('first-responder-fit-'+dkey(ctx.share?ctx.share.start:Date.now())+'.png',shareBlob,'image/png');break;
